@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>学生信息管理系统 - 控制台</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="dashboard">
+        <!-- 侧边栏 -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>学生管理系统</h2>
+            </div>
+            <nav class="sidebar-nav" id="sidebarNav">
+                <!-- 菜单将由JS动态生成 -->
+            </nav>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <div class="top-bar">
+                <div class="user-info">
+                    <div class="avatar" id="userAvatar">-</div>
+                    <div>
+                        <div id="userName">-</div>
+                        <div class="role" id="userRole">-</div>
+                    </div>
+                </div>
+                <button class="logout-btn" onclick="Auth.logout()">退出登录</button>
+            </div>
+
+            <!-- 内容区域 -->
+            <div id="contentArea">
+                <h2 style="margin-bottom: 20px; color: var(--text-primary);">欢迎使用学生信息管理系统</h2>
+                <p style="color: var(--text-secondary);">请从左侧菜单选择功能模块</p>
+            </div>
+        </main>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/common.js"></script>
+    <script>
+        // 验证登录
+        Auth.requireAuth();
+
+        // 渲染用户信息
+        document.getElementById('userName').textContent = Auth.getUsername();
+        document.getElementById('userRole').textContent = Auth.getRoleName();
+        document.getElementById('userAvatar').textContent = Auth.getUsername().charAt(0).toUpperCase();
+
+        // 渲染菜单
+        function renderMenu() {
+            const menus = Auth.getAccessibleMenus();
+            const nav = document.getElementById('sidebarNav');
+            
+            nav.innerHTML = menus.map(menu => `
+                <div class="nav-item" data-page="${menu.id}">
+                    <span>${menu.icon}</span>
+                    <span>${menu.name}</span>
+                </div>
+            `).join('');
+
+            // 绑定点击事件
+            nav.querySelectorAll('.nav-item').forEach(item => {
+                item.addEventListener('click', function() {
+                    const page = this.dataset.page;
+                    loadPage(page);
+                    
+                    // 高亮当前菜单
+                    nav.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+                    this.classList.add('active');
+                });
+            });
+        }
+
+        // 加载页面
+        async function loadPage(page) {
+            const contentArea = document.getElementById('contentArea');
+            showLoading(contentArea);
+
+            try {
+                switch(page) {
+                    case 'dashboard':
+                        loadDashboard();
+                        break;
+                    case 'students':
+                        await loadScript('js/pages/students.js');
+                        break;
+                    case 'teachers':
+                        await loadScript('js/pages/teachers.js');
+                        break;
+                    case 'classes':
+                        await loadScript('js/pages/classes.js');
+                        break;
+                    case 'scores':
+                        await loadScript('js/pages/scores.js');
+                        break;
+                    case 'employment':
+                        await loadScript('js/pages/employment.js');
+                        break;
+                    case 'statistics':
+                        await loadScript('js/pages/statistics.js');
+                        break;
+                    case 'users':
+                        await loadScript('js/pages/users.js');
+                        break;
+                    default:
+                        contentArea.innerHTML = '<p>功能开发中...</p>';
+                }
+            } catch (error) {
+                contentArea.innerHTML = `<div class="error">加载失败: ${error.message}</div>`;
+            }
+        }
+
+        // 动态加载JS
+        function loadScript(src) {
+            return new Promise((resolve, reject) => {
+                const existing = document.querySelector(`script[src="${src}"]`);
+                if (existing) {
+                    resolve();
+                    return;
+                }
+                
+                const script = document.createElement('script');
+                script.src = src;
+                script.onload = resolve;
+                script.onerror = reject;
+                document.body.appendChild(script);
+            });
+        }
+
+        // 加载仪表板
+        async function loadDashboard() {
+            const contentArea = document.getElementById('contentArea');
+            
+            try {
+                // 获取统计数据
+                const [studentsRes, teachersRes, classesRes] = await Promise.all([
+                    StudentAPI.getList(1, 1),
+                    TeacherAPI.getList(1, 1),
+                    ClassAPI.getList()
+                ]);
+
+                const studentCount = studentsRes.data?.total || 0;
+                const teacherCount = teachersRes.data?.total || 0;
+                const classCount = Array.isArray(classesRes.data) ? classesRes.data.length : 0;
+
+                contentArea.innerHTML = `
+                    <h2 style="margin-bottom: 20px;">数据概览</h2>
+                    <div class="dashboard-grid">
+                        <div class="stat-card" onclick="navigateTo('students')">
+                            <div class="stat-icon students">👨‍🎓</div>
+                            <div class="stat-info">
+                                <h3>${studentCount}</h3>
+                                <p>学生总数</p>
+                            </div>
+                        </div>
+                        <div class="stat-card" onclick="navigateTo('teachers')">
+                            <div class="stat-icon teachers">👨‍🏫</div>
+                            <div class="stat-info">
+                                <h3>${teacherCount}</h3>
+                                <p>教师总数</p>
+                            </div>
+                        </div>
+                        <div class="stat-card" onclick="navigateTo('classes')">
+                            <div class="stat-icon classes">🏫</div>
+                            <div class="stat-info">
+                                <h3>${classCount}</h3>
+                                <p>班级总数</p>
+                            </div>
+                        </div>
+                        <div class="stat-card" onclick="navigateTo('scores')">
+                            <div class="stat-icon scores">📝</div>
+                            <div class="stat-info">
+                                <h3>成绩</h3>
+                                <p>管理成绩</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="card" style="margin-top: 20px;">
+                        <div class="card-header">
+                            <span class="card-title">快捷操作</span>
+                        </div>
+                        <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                            ${Auth.hasPermission('students') ? '<button class="btn btn-primary" onclick="navigateTo(\'students\')">学生管理</button>' : ''}
+                            ${Auth.hasPermission('teachers') ? '<button class="btn btn-success" onclick="navigateTo(\'teachers\')">教师管理</button>' : ''}
+                            ${Auth.hasPermission('classes') ? '<button class="btn btn-warning" onclick="navigateTo(\'classes\')">班级管理</button>' : ''}
+                            ${Auth.hasPermission('statistics') ? '<button class="btn btn-primary" onclick="navigateTo(\'statistics\')">查看统计</button>' : ''}
+                        </div>
+                    </div>
+                `;
+            } catch (error) {
+                contentArea.innerHTML = `
+                    <h2 style="margin-bottom: 20px;">数据概览</h2>
+                    <p style="color: var(--text-muted);">请确保服务器已启动 (127.0.0.1:8886)</p>
+                `;
+            }
+        }
+
+        // 导航到指定页面
+        function navigateTo(page) {
+            const nav = document.getElementById('sidebarNav');
+            nav.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+                if (item.dataset.page === page) {
+                    item.classList.add('active');
+                }
+            });
+            loadPage(page);
+        }
+
+        // 初始化
+        renderMenu();
+        loadDashboard();
+        
+        // 默认高亮首页
+        document.querySelector('.nav-item[data-page="dashboard"]')?.classList.add('active');
+    </script>
+</body>
+</html>
