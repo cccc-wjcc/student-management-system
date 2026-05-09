@@ -1,25 +1,33 @@
 # Python
 __pycache__/
-*.py[cod]
-*$py.class
-*.so
-.venv/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# 虚拟环境
 venv/
-ENV/
+.venv/
+env/
+
+# 环境变量
+.env
 
 # IDE
 .idea/
 .vscode/
 *.swp
 *.swo
+*~
 
-# Environment
-.env
+# 日志
+log/*.log
+log/*.zip
 
-# Database
-*.db
-*.sqlite3
-
-# OS
+# 系统
 .DS_Store
 Thumbs.db
+
+# Docker
+mysql_data/

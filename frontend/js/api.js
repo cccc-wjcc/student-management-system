@@ -1,184 +1,198 @@
-// API 配置
-const API_BASE = 'http://127.0.0.1:8886';
+/**
+ * API 请求封装 —— 统一处理认证、错误、请求路径
+ * 适配重构后的 RESTful API
+ */
 
-// 统一响应处理
-function handleResponse(response) {
-    return response.json().then(data => {
-        if (data.code !== 200 && data.code !== undefined) {
-            throw new Error(data.message || data.msg || '请求失败');
-        }
-        return data;
-    });
-}
+const API_BASE = '';  // 同域访问无需前缀
 
-// 通用请求函数
+// API 路径映射（自动适配新旧版本）
+const API = {
+    // 认证
+    login: '/auth/login',
+    aiStatus: '/ai/status',
+
+    // 学生
+    students: '/students',
+    studentSearch: '/students/search',
+    studentById: (id) => `/students/${id}`,
+
+    // 教师
+    teachers: '/teachers',
+    teacherSearch: '/teachers/search',
+    teacherById: (id) => `/teachers/${id}`,
+
+    // 班级
+    classes: '/classes',
+    classById: (id) => `/classes/${id}`,
+
+    // 成绩
+    scores: '/scores',
+    scoreById: (id) => `/scores/${id}`,
+    scoresByStudent: (id) => `/scores/student/${id}`,
+    scoresByClass: (id) => `/scores/class/${id}`,
+
+    // 就业
+    employments: '/employments',
+    employmentById: (id) => `/employments/${id}`,
+    employmentRedundant: '/employments/redundant',
+
+    // 统计
+    ageGreaterThan: '/statistics/age-greater-than',
+    classStats: '/statistics/class-stats',
+    scoreAbove: '/statistics/score-above',
+    failingStudents: '/statistics/failing-students',
+    classRank: '/statistics/class-rank',
+    salaryTop: '/statistics/salary-top',
+    employmentDuration: '/statistics/employment-duration',
+    classAvgDuration: '/statistics/class-avg-duration',
+
+    // 用户
+    users: '/users',
+    userById: (id) => `/users/${id}`,
+
+    // AI
+    aiChat: '/ai/chat',
+    aiAnalyze: '/ai/analyze',
+};
+
+/**
+ * 统一请求方法
+ */
 async function request(url, options = {}) {
-    try {
-        const response = await fetch(`${API_BASE}${url}`, {
-            headers: {
-                'Content-Type': 'application/json',
-                ...options.headers
-            },
-            ...options
-        });
-        return handleResponse(response);
-    } catch (error) {
-        console.error('请求错误:', error);
-        throw error;
+    const token = localStorage.getItem('token');
+
+    const config = {
+        headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+            ...options.headers,
+        },
+        ...options,
+    };
+
+    // GET 请求不传 body
+    if (config.body && config.method && config.method.toUpperCase() === 'GET') {
+        delete config.body;
     }
+
+    const response = await fetch(url, config);
+
+    // 处理 401 未授权
+    if (response.status === 401) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.location.href = '/frontend/index.html';
+        throw new Error('未登录或 Token 已过期');
+    }
+
+    const result = await response.json();
+
+    if (!response.ok && result.code !== 0) {
+        throw new Error(result.message || `HTTP ${response.status}`);
+    }
+
+    return result;
 }
 
-// ==================== 用户 API ====================
-const UserAPI = {
+/**
+ * API 方法封装
+ */
+const api = {
+    // GET 请求
+    get: (url) => request(url, { method: 'GET' }),
+
+    // POST 请求
+    post: (url, data) => request(url, {
+        method: 'POST',
+        body: JSON.stringify(data),
+    }),
+
+    // PUT 请求
+    put: (url, data) => request(url, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+    }),
+
+    // DELETE 请求
+    delete: (url) => request(url, { method: 'DELETE' }),
+
+    // ===== 业务封装 =====
+
     // 登录
-    login: (name, password) => {
-        return request(`/user/?name=${encodeURIComponent(name)}&password=${password}`);
+    login: (username, password) => api.post(API.login, { username, password }),
+
+    // 学生管理
+    getStudents: (params) => {
+        const q = new URLSearchParams();
+        if (params) Object.entries(params).forEach(([k, v]) => v && q.set(k, v));
+        return api.get(`${API.students}?${q}`);
     },
-    // 添加用户
-    addUser: (data) => request('/user/user1', {
-        method: 'POST',
-        body: JSON.stringify(data)
-    }),
-    // 删除用户
-    deleteUser: (username) => request(`/user/user2?username=${encodeURIComponent(username)}`, {
-        method: 'DELETE'
-    }),
-    // 修改用户
-    updateUser: (data) => request('/user/update', {
-        method: 'PUT',
-        body: JSON.stringify(data)
-    })
-};
+    getStudent: (id) => api.get(API.studentById(id)),
+    createStudent: (data) => api.post(API.students, data),
+    updateStudent: (id, data) => api.put(API.studentById(id), data),
+    deleteStudent: (id) => api.delete(API.studentById(id)),
+    searchStudents: (params) => api.post(API.studentSearch, params),
 
-// ==================== 学生 API ====================
-const StudentAPI = {
-    // 获取学生列表
-    getList: (page = 1, size = 10) => request(`/student/list?page=${page}&size=${size}`),
-    // 获取单个学生
-    getById: (studentId) => request(`/student/${studentId}`),
-    // 添加学生
-    add: (data) => request('/student/', {
-        method: 'POST',
-        body: JSON.stringify(data)
-    }),
-    // 更新学生
-    update: (studentId, data) => request(`/student/update_student/${studentId}`, {
-        method: 'PUT',
-        body: JSON.stringify(data)
-    }),
-    // 删除学生
-    delete: (studentId) => request(`/student/${studentId}`, {
-        method: 'DELETE'
-    }),
-    // 多条件查询
-    search: (condition) => request('/student/student/more_query', {
-        method: 'POST',
-        body: JSON.stringify(condition)
-    })
-};
-
-// ==================== 教师 API ====================
-const TeacherAPI = {
-    // 获取教师列表
-    getList: (page = 1, size = 10) => request(`/teacher/teacher1?page=${page}&size=${size}`),
-    // 条件查询教师
-    search: (fieldname, keyword, page = 1, size = 10) => request(`/teacher/teacher2?fieldname=${fieldname}&keyword=${encodeURIComponent(keyword)}&page=${page}&size=${size}`, {
-        method: 'POST'
-    }),
-    // 添加教师
-    add: (data) => request('/teacher/teacher5', {
-        method: 'POST',
-        body: JSON.stringify(data)
-    }),
-    // 更新教师
-    update: (data) => request('/teacher/teacher3', {
-        method: 'POST',
-        body: JSON.stringify(data)
-    }),
-    // 删除教师
-    delete: (teacherId) => request(`/teacher/teacher4?teacher_id=${teacherId}`, {
-        method: 'DELETE'
-    })
-};
-
-// ==================== 班级 API ====================
-const ClassAPI = {
-    // 获取班级列表
-    getList: () => request('/class/classes2'),
-    // 获取单个班级
-    getById: (classId) => request(`/class/classes3/${classId}`),
-    // 添加班级
-    add: (data) => request('/class/classes1', {
-        method: 'POST',
-        body: JSON.stringify(data)
-    }),
-    // 更新班级
-    update: (classId, data) => request(`/class/classes4/${classId}`, {
-        method: 'PUT',
-        body: JSON.stringify(data)
-    }),
-    // 删除班级
-    delete: (classId) => request(`/class/classes5/${classId}`, {
-        method: 'DELETE'
-    })
-};
-
-// ==================== 成绩 API ====================
-const ScoreAPI = {
-    // 录入成绩
-    add: (data) => request('/score/', {
-        method: 'POST',
-        body: JSON.stringify(data)
-    }),
-    // 修改成绩
-    update: (data) => request('/score/', {
-        method: 'PUT',
-        body: JSON.stringify(data)
-    }),
-    // 删除成绩
-    delete: (examOrder, studentId) => request(`/score/?exam_order=${examOrder}&student_id=${studentId}`, {
-        method: 'DELETE'
-    }),
-    // 按学生查询成绩
-    getByStudent: (studentId, examOrder) => request(`/score/student/${studentId}?exam_order=${examOrder || ''}`),
-    // 按班级查询成绩
-    getByClass: (classId) => request(`/score/?class_id=${classId}`)
-};
-
-// ==================== 就业 API ====================
-const EmploymentAPI = {
-    // 添加就业信息
-    add: (data) => request('/employment/employment1', {
-        method: 'POST',
-        body: JSON.stringify(data)
-    }),
-    // 查询就业信息
-    search: (params = {}) => {
-        const query = new URLSearchParams(params).toString();
-        return request(`/employment/employment2${query ? '?' + query : ''}`);
+    // 教师管理
+    getTeachers: (params) => {
+        const q = new URLSearchParams();
+        if (params) Object.entries(params).forEach(([k, v]) => v && q.set(k, v));
+        return api.get(`${API.teachers}?${q}`);
     },
-    // 删除就业信息
-    delete: (employmentId) => request(`/employment/employment3/${employmentId}`, {
-        method: 'DELETE'
-    })
-};
+    searchTeachers: (params) => api.post(API.teacherSearch, params),
+    createTeacher: (data) => api.post(API.teachers, data),
+    updateTeacher: (id, data) => api.put(API.teacherById(id), data),
+    deleteTeacher: (id) => api.delete(API.teacherById(id)),
 
-// ==================== 统计 API ====================
-const StatisticAPI = {
-    // 年龄统计
-    byAge: (age, page = 1, size = 10) => request(`/statistic/statistic1?age=${age}&page=${page}&size=${size}`),
-    // 班级男女比例
-    genderByClass: () => request('/statistic/statistic2'),
-    // 分数段统计
-    scoreRange: (minScore) => request(`/statistic/statistic3?min_score=${minScore}`),
-    // 不及格统计
-    failStudents: (failTimes) => request(`/statistic/statistic4?fail_times=${failTimes}`),
-    // 班级平均分
-    classAvgScore: () => request('/statistic/statistic5'),
-    // 薪资前5
-    topSalary: () => request('/statistic/statistic6'),
-    // 就业时长
-    employmentDuration: () => request('/statistic/statistic7'),
-    // 班级平均就业时长
-    classAvgDuration: () => request('/statistic/statistic8')
+    // 班级管理
+    getClasses: (params) => {
+        const q = new URLSearchParams();
+        if (params) Object.entries(params).forEach(([k, v]) => v && q.set(k, v));
+        return api.get(`${API.classes}?${q}`);
+    },
+    getClass: (id) => api.get(API.classById(id)),
+    createClass: (data) => api.post(API.classes, data),
+    updateClass: (id, data) => api.put(API.classById(id), data),
+    deleteClass: (id) => api.delete(API.classById(id)),
+
+    // 成绩管理
+    createScore: (data) => api.post(API.scores, data),
+    updateScore: (id, data) => api.put(API.scoreById(id), data),
+    deleteScore: (id) => api.delete(API.scoreById(id)),
+    getScoresByStudent: (id) => api.get(API.scoresByStudent(id)),
+    getScoresByClass: (id, examOrder) => {
+        let url = API.scoresByClass(id);
+        if (examOrder) url += `?exam_order=${examOrder}`;
+        return api.get(url);
+    },
+
+    // 就业管理
+    getEmployments: (params) => {
+        const q = new URLSearchParams();
+        if (params) Object.entries(params).forEach(([k, v]) => v && q.set(k, v));
+        return api.get(`${API.employments}?${q}`);
+    },
+    createEmployment: (data) => api.post(API.employments, data),
+    deleteEmployment: (id) => api.delete(API.employmentById(id)),
+    getEmploymentRedundant: () => api.get(API.employmentRedundant),
+
+    // 统计分析
+    getAgeGreaterThan: (age) => api.get(`${API.ageGreaterThan}?age=${age}`),
+    getClassStats: () => api.get(API.classStats),
+    getScoreAbove: (examOrder, score) => api.get(`${API.scoreAbove}?exam_order=${examOrder}&score=${score}`),
+    getFailingStudents: (count) => api.get(`${API.failingStudents}?count=${count}`),
+    getClassRank: (examOrder) => api.get(`${API.classRank}?exam_order=${examOrder}`),
+    getSalaryTop: (n) => api.get(`${API.salaryTop}?top_n=${n}`),
+    getEmploymentDuration: () => api.get(API.employmentDuration),
+    getClassAvgDuration: () => api.get(API.classAvgDuration),
+
+    // 用户管理
+    createUser: (data) => api.post(API.users, data),
+    updateUser: (id, data) => api.put(API.userById(id), data),
+    deleteUser: (id) => api.delete(API.userById(id)),
+
+    // AI
+    aiChat: (message) => api.post(API.aiChat, { message }),
+    aiAnalyze: (type, targetId) => api.post(API.aiAnalyze, { analysis_type: type, target_id: targetId }),
+    getAiStatus: () => api.get(API.aiStatus),
 };
